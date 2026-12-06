@@ -2824,10 +2824,20 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
   wslRuntimeBundled = false,
   arch?: typeof BuildArch.Type,
 ) {
+  // A flavored macOS build (e.g. a personal fork) gets its own bundle id and name to install
+  // beside the stock app; the app reads the flavor back from LSEnvironment at launch.
+  const flavor = Option.getOrUndefined(
+    yield* Config.schema(
+      Schema.String.check(Schema.isPattern(/^[a-z0-9]+$/u)),
+      "T3CODE_DESKTOP_FLAVOR",
+    ).pipe(Config.option),
+  );
+  const flavoredMac = platform === "mac" && flavor !== undefined;
+  const flavorName = flavor ? flavor.charAt(0).toUpperCase() + flavor.slice(1) : "";
   const buildConfig: Record<string, unknown> = {
     afterPack: (yield* Path.Path).join(yield* RepoRoot, "scripts/prepare-server-compile-cache.cjs"),
-    appId: DESKTOP_APP_ID,
-    productName: resolveDesktopProductName(version),
+    appId: flavoredMac ? `${DESKTOP_APP_ID}.${flavor}` : DESKTOP_APP_ID,
+    productName: flavoredMac ? `T3 Code ${flavorName}` : resolveDesktopProductName(version),
     artifactName: "T3-Code-${version}-${arch}.${ext}",
     electronLanguages: [...DESKTOP_ELECTRON_LANGUAGES],
     // runAsNode stays on: the app starts its server, helpers and the `t3` shim by running this
@@ -2894,6 +2904,7 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
       icon: "icon.icns",
       category: "public.app-category.developer-tools",
       extendInfo: {
+        ...(flavoredMac ? { LSEnvironment: { T3CODE_DESKTOP_FLAVOR: flavor } } : {}),
         // macOS 26 offers Messages/Mail codes in every text field unless opted out.
         NSAutoFillRequiresTextContentTypeForOneTimeCodeOnMac: true,
         NSLocalNetworkUsageDescription:
@@ -2926,10 +2937,15 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
         ],
       },
       protocols: [
-        {
-          name: "T3 Code",
-          schemes: ["t3code", "t3code-dev"],
-        },
+        // t3code:// links (sign-in returns) stay with the stock app.
+        ...(flavoredMac
+          ? []
+          : [
+              {
+                name: "T3 Code",
+                schemes: ["t3code", "t3code-dev"],
+              },
+            ]),
         {
           name: "Web site URL",
           schemes: ["http", "https"],
