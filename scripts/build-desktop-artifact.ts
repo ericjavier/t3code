@@ -1653,6 +1653,14 @@ const AzureTrustedSigningOptionsConfig = Config.all({
   ),
 });
 
+// A flavored macOS build (e.g. a personal fork) gets its own bundle id, name and
+// assets/<flavor>/<flavor>-macos-1024.png icon to install beside the stock app;
+// the app reads the flavor back from LSEnvironment at launch.
+const DesktopFlavorConfig = Config.schema(
+  Schema.String.check(Schema.isPattern(/^[a-z0-9]+$/u)),
+  "T3CODE_DESKTOP_FLAVOR",
+).pipe(Config.option);
+
 const BuildEnvConfig = Config.all({
   platform: Config.schema(BuildPlatform, "T3CODE_DESKTOP_PLATFORM").pipe(Config.option),
   target: Config.String("T3CODE_DESKTOP_TARGET").pipe(Config.option),
@@ -2824,14 +2832,7 @@ export const createBuildConfig = Effect.fn("createBuildConfig")(function* (
   wslRuntimeBundled = false,
   arch?: typeof BuildArch.Type,
 ) {
-  // A flavored macOS build (e.g. a personal fork) gets its own bundle id and name to install
-  // beside the stock app; the app reads the flavor back from LSEnvironment at launch.
-  const flavor = Option.getOrUndefined(
-    yield* Config.schema(
-      Schema.String.check(Schema.isPattern(/^[a-z0-9]+$/u)),
-      "T3CODE_DESKTOP_FLAVOR",
-    ).pipe(Config.option),
-  );
+  const flavor = Option.getOrUndefined(yield* DesktopFlavorConfig);
   const flavoredMac = platform === "mac" && flavor !== undefined;
   const flavorName = flavor ? flavor.charAt(0).toUpperCase() + flavor.slice(1) : "";
   const buildConfig: Record<string, unknown> = {
@@ -3879,7 +3880,12 @@ const buildDesktopArtifactUnlocked = Effect.fn("buildDesktopArtifactUnlocked")(f
 
   const appVersion =
     options.version ?? resolveTaggedSourceVersion(repoRoot, serverPackageJson.version);
-  const iconAssets = resolveDesktopBuildIconAssets(appVersion);
+  const flavor = Option.getOrUndefined(yield* DesktopFlavorConfig);
+  const baseIconAssets = resolveDesktopBuildIconAssets(appVersion);
+  const iconAssets =
+    options.platform === "mac" && flavor !== undefined
+      ? { ...baseIconAssets, macIconPng: `assets/${flavor}/${flavor}-macos-1024.png` }
+      : baseIconAssets;
   const commitHash = yield* resolveGitCommitHash(repoRoot);
   const mkdir = options.keepStage ? fs.makeTempDirectory : fs.makeTempDirectoryScoped;
   const stageRoot = yield* mkdir({

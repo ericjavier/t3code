@@ -4,16 +4,16 @@
 #   2. sync        merge upstream/main (pingdotgg) into your main
 #   3. install     workspace dependencies
 #   4. gates       CI's fast checks on your fork's changes (check:changed vs upstream)
-#   5. build       "T3 Code Fork" macOS app (own bundle id, ~/.t3-fork, own profile)
-#   6. install     replace /Applications/T3 Code Fork.app and open it
+#   5. build       "T3 Code Lab" macOS app (own bundle id, icon, ~/.t3-lab, own profile)
+#   6. install     replace /Applications/T3 Code Lab.app and open it
 #   7. push        your main to origin (your fork) once everything passed
 #
 # Usage: scripts/fork/t3fork.sh [--no-sync] [--no-push] [--no-open]
 set -euo pipefail
 
-FLAVOR="fork"
-APP_NAME="T3 Code Fork"
-BUNDLE_ID="com.t3tools.t3code.fork"
+FLAVOR="lab"
+APP_NAME="T3 Code Lab"
+BUNDLE_ID="com.t3tools.t3code.lab"
 BRANCH="main"
 UPSTREAM_REF="upstream/main"
 INSTALL_DIR="/Applications"
@@ -172,16 +172,16 @@ trap - EXIT
 # --- 6. install -----------------------------------------------------------------
 step "Install to $INSTALL_DIR"
 target="$INSTALL_DIR/$APP_NAME.app"
-fork_running() { [ "$(osascript -e "application id \"$BUNDLE_ID\" is running" 2>/dev/null || echo false)" = "true" ]; }
+lab_running() { [ "$(osascript -e "application id \"$BUNDLE_ID\" is running" 2>/dev/null || echo false)" = "true" ]; }
 was_running=0
-if fork_running; then
+if lab_running; then
   was_running=1
   osascript -e "tell application id \"$BUNDLE_ID\" to quit" >/dev/null
   for _ in $(seq 1 30); do
-    fork_running || break
+    lab_running || break
     sleep 1
   done
-  ! fork_running || die "$APP_NAME did not quit. Quit it and rerun with --no-sync."
+  ! lab_running || die "$APP_NAME did not quit. Quit it and rerun with --no-sync."
 fi
 staging="$INSTALL_DIR/.$APP_NAME.app.installing"
 rm -rf "$staging"
